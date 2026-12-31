@@ -1,0 +1,30 @@
+# Secrets & local environment config
+dashboard/.env
+firmware/esp32s3_rfid_security/config.h
+firmware/esp32s3_rfid_security/ca_cert.h
+
+# TLS private keys & generated local certs (regenerate via broker/generate_certs.py)
+broker/certs/*.key
+broker/certs/*.crt
+broker/certs/ca_cert.h
+docs/server.crt
+
+# Bundled local binaries & installers (large files)
+broker/mosquitto/
+broker/tools/
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Privacy & unused screenshots
+docs/screenshots/phpmyadmin_login.png
+docs/screenshots/audit_rc522_kartu_uji.jpg

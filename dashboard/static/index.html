@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32-S3 RFID Security Dashboard — UAS Model B</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { border-color: var(--green); color: #86efac; }
+    .pill.err { border-color: var(--red); color: #fca5a5; }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0284c7;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.85rem;
+    }
+    .btn.secondary { background: var(--card); color: var(--text); }
+    .btn.danger { background: #b91c1c; border-color: #ef4444; padding: 4px 10px; font-size: 0.78rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .b-s1 { background: #475569; color: #f8fafc; }
+    .b-s2 { background: #78350f; color: #fde68a; }
+    .b-s3 { background: #1e3a8a; color: #93c5fd; }
+    .b-s4 { background: #581c87; color: #e9d5ff; }
+    .b-allow { background: #14532d; color: #86efac; }
+    .b-deny { background: #7f1d1d; color: #fca5a5; }
+    .b-warn { background: #78350f; color: #fde68a; }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.15);
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tab-group { display: flex; gap: 8px; }
+    .tab-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+      padding: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    td.wrap { white-space: normal; min-width: 180px; }
+    code { font-family: Consolas, monospace; font-size: 0.78rem; color: #bae6fd; }
+    .form-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    input, select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>ESP32-S3 RFID Security Monitoring Dashboard</h1>
+        <div class="subtitle">Evaluasi Kombinasi TLS &amp; HMAC-SHA256 pada Komunikasi MQTT (MySQL Laragon)</div>
+      </div>
+      <div class="controls">
+        <span id="mysql-status" class="pill">MySQL: Checking...</span>
+        <span id="mqtt-status" class="pill">MQTT: Checking...</span>
+        <button id="toggle-auto" class="btn secondary" onclick="toggleAuto()">Auto-Refresh: ON</button>
+        <a href="/api/export.csv" class="btn">Export CSV</a>
+      </div>
+    </header>
+
+    <section class="grid" id="summary-cards"></section>
+
+    <div class="tabs">
+      <div class="tab-group">
+        <button class="tab-btn active" onclick="switchTab('logs', this)">Log Akses (S1–S4)</button>
+        <button class="tab-btn" onclick="switchTab('attacks', this)">Log Uji Serangan</button>
+        <button class="tab-btn" onclick="switchTab('cards', this)">Kartu Terdaftar</button>
+      </div>
+      <div id="log-filter-wrap">
+        <select id="scenario-filter" onchange="refreshAll()">
+          <option value="">Semua Skenario (S1–S4)</option>
+          <option value="S1">S1 — Plaintext (1883)</option>
+          <option value="S2">S2 — HMAC Only (1883)</option>
+          <option value="S3">S3 — TLS Only (8883)</option>
+          <option value="S4">S4 — TLS + HMAC (8883)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="tab-logs" class="panel">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Waktu</th>
+            <th>Skenario</th>
+            <th>UID</th>
+            <th>Seq</th>
+            <th>Payload (B)</th>
+            <th>HMAC (µs)</th>
+            <th>RAM Used (B)</th>
+            <th>TLS</th>
+            <th>HMAC</th>
+            <th>Replay</th>
+            <th>Keputusan</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+        <tbody id="logs-body"></tbody>
+      </table>
+    </div>
+
+    <div id="tab-attacks" class="panel hidden">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Waktu</th>
+            <th>Skenario</th>
+            <th>Jenis Serangan</th>
+            <th>Target UID</th>
+            <th>Port</th>
+            <th>Respon</th>
+            <th>Status Blokir</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+        <tbody id="attacks-body"></tbody>
+      </table>
+    </div>
+
+    <div id="tab-cards" class="panel hidden">
+      <form class="form-inline" onsubmit="addCard(event)">
+        <input id="card-uid" placeholder="UID Hex (mis. A1B2C3D4)" required />
+        <input id="card-owner" placeholder="Nama Pemilik" required />
+        <input id="card-role" placeholder="Role (User/Admin)" value="User" />
+        <button class="btn" type="submit">Simpan Kartu</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>UID</th>
+            <th>Pemilik</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Terdaftar</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="cards-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SCENARIO_META = {
+      S1: { label: 'S1 — Plaintext (1883)', cls: 'b-s1' },
+      S2: { label: 'S2 — HMAC-SHA256 (1883)', cls: 'b-s2' },
+      S3: { label: 'S3 — TLS 1.2/1.3 (8883)', cls: 'b-s3' },
+      S4: { label: 'S4 — TLS + HMAC (8883)', cls: 'b-s4' }
+    };
+
+    let autoRefresh = true;
+    let currentTab = 'logs';
+
+    function switchTab(name, btn) {
+      currentTab = name;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ['logs', 'attacks', 'cards'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+      });
+      document.getElementById('log-filter-wrap').classList.toggle('hidden', name !== 'logs');
+      refreshAll();
+    }
+
+    function toggleAuto() {
+      autoRefresh = !autoRefresh;
+      document.getElementById('toggle-auto').textContent = 'Auto-Refresh: ' + (autoRefresh ? 'ON' : 'OFF');
+    }
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    async function refreshHealth() {
+      const res = await fetch('/api/health');
+      const h = await res.json();
+      const mysqlEl = document.getElementById('mysql-status');
+      const mqttEl = document.getElementById('mqtt-status');
+      mysqlEl.textContent = h.mysql_connected ? 'MySQL Laragon: ONLINE' : 'MySQL Laragon: OFFLINE';
+      mysqlEl.className = 'pill ' + (h.mysql_connected ? 'ok' : 'err');
+      mqttEl.textContent = h.mqtt_connected ? 'MQTT Broker: ONLINE' : 'MQTT Broker: OFFLINE';
+      mqttEl.className = 'pill ' + (h.mqtt_connected ? 'ok' : 'err');
+    }
+
+    async function refreshStats() {
+      const res = await fetch('/api/stats');
+      if (!res.ok) return;
+      const data = await res.json();
+      const container = document.getElementById('summary-cards');
+      container.innerHTML = data.scenarios.map(s => {
+        const meta = SCENARIO_META[s.scenario];
+        return `
+          <div class="card">
+            <div class="card-title">
+              <span>${meta.label}</span>
+              <span class="badge ${meta.cls}">${s.total_tx} tx</span>
+            </div>
+            <div class="metric-row"><span>Rata-rata Payload</span><span class="metric-val">${s.avg_payload_bytes} B</span></div>
+            <div class="metric-row"><span>Rata-rata Waktu HMAC</span><span class="metric-val">${s.avg_hmac_us} µs</span></div>
+            <div class="metric-row"><span>Rata-rata RAM Used</span><span class="metric-val">${s.avg_mem_used_bytes} B</span></div>
+            <div class="metric-row"><span>ALLOW / DENY (Replay)</span><span class="metric-val">${s.allow_count} / ${s.deny_count} (${s.replay_blocked_count})</span></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function refreshLogs() {
+      const sc = document.getElementById('scenario-filter').value;
+      const url = sc ? `/api/logs?scenario=${encodeURIComponent(sc)}&limit=100` : '/api/logs?limit=100';
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const rows = await res.json();
+      document.getElementById('logs-body').innerHTML = rows.map(r => {
+        const meta = SCENARIO_META[r.scenario] || { cls: 'b-s1' };
+        const decCls = r.decision === 'ALLOW' ? 'b-allow' : 'b-deny';
+        const hmacStatus = !r.hmac_present ? '-' : (r.hmac_valid ? '<span class="badge b-allow">VALID</span>' : '<span class="badge b-deny">INVALID</span>');
+        const replayStatus = r.replay_detected ? '<span class="badge b-deny">REPLAY</span>' : '-';
+        return `
+          <tr>
+            <td>${r.id}</td>
+            <td>${esc(r.created_at)}</td>
+            <td><span class="badge ${meta.cls}">${esc(r.scenario)}</span></td>
+            <td><code>${esc(r.uid)}</code></td>
+            <td>${r.seq}</td>
+            <td>${r.payload_bytes}</td>
+            <td>${r.hmac_us}</td>
+            <td>${r.mem_used_bytes}</td>
+            <td>${r.tls_enabled ? '<span class="badge b-s3">TLS</span>' : '-'}</td>
+            <td>${hmacStatus}</td>
+            <td>${replayStatus}</td>
+            <td><span class="badge ${decCls}">${esc(r.decision)}</span></td>
+            <td class="wrap">${esc(r.reason)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function refreshAttacks() {
+      const res = await fetch('/api/attacks?limit=100');
+      if (!res.ok) return;
+      const rows = await res.json();
+      document.getElementById('attacks-body').innerHTML = rows.map(r => {
+        const meta = SCENARIO_META[r.scenario] || { cls: 'b-s1' };
+        const blk = r.blocked ? '<span class="badge b-allow">DITOLAK</span>' : '<span class="badge b-deny">TEMBUS</span>';
+        return `
+          <tr>
+            <td>${r.id}</td>
+            <td>${esc(r.created_at)}</td>
+            <td><span class="badge ${meta.cls}">${esc(r.scenario)}</span></td>
+            <td><span class="badge b-warn">${esc(r.attack_type)}</span></td>
+            <td><code>${esc(r.target_uid)}</code></td>
+            <td>${r.broker_port}</td>
+            <td>${esc(r.server_decision)}</td>
+            <td>${blk}</td>
+            <td class="wrap">${esc(r.reason)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function refreshCards() {
+      const res = await fetch('/api/cards');
+      if (!res.ok) return;
+      const rows = await res.json();
+      document.getElementById('cards-body').innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.id}</td>
+          <td><code>${esc(r.uid)}</code></td>
+          <td>${esc(r.owner_name)}</td>
+          <td>${esc(r.role)}</td>
+          <td>${r.active ? '<span class="badge b-allow">AKTIF</span>' : '<span class="badge b-deny">NONAKTIF</span>'}</td>
+          <td>${esc(r.created_at)}</td>
+          <td><button class="btn danger" onclick="delCard('${esc(r.uid)}')">Hapus</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function addCard(ev) {
+      ev.preventDefault();
+      const uid = document.getElementById('card-uid').value.trim();
+      const owner_name = document.getElementById('card-owner').value.trim();
+      const role = document.getElementById('card-role').value.trim() || 'User';
+      const res = await fetch('/api/cards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, owner_name, role, active: 1 })
+      });
+      if (res.ok) {
+        document.getElementById('card-uid').value = '';
+        document.getElementById('card-owner').value = '';
+        refreshCards();
+      }
+    }
+
+    async function delCard(uid) {
+      await fetch('/api/cards/' + encodeURIComponent(uid), { method: 'DELETE' });
+      refreshCards();
+    }
+
+    async function refreshAll() {
+      try {
+        await refreshHealth();
+        await refreshStats();
+        if (currentTab === 'logs') await refreshLogs();
+        else if (currentTab === 'attacks') await refreshAttacks();
+        else if (currentTab === 'cards') await refreshCards();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    refreshAll();
+    setInterval(() => { if (autoRefresh) refreshAll(); }, 2000);
+  </script>
+</body>
+</html>

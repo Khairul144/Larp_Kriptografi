@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+paho-mqtt
+pymysql
+cryptography
+python-dotenv
+matplotlib
