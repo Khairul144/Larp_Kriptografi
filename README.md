@@ -100,6 +100,17 @@ Model ancaman yang dievaluasi:
 
 ---
 
+## Verifikasi TLS Handshake Sesi ESP32-S3 (Wireshark `Server Hello`)
+
+Capture Wireshark (`tls.handshake && tcp.port == 8883`) langsung pada sesi **ESP32-S3 ↔ Mosquitto (`192.168.137.1:8883`)** membuktikan negosiasi:
+- **Protocol Version**: **`TLS 1.2 (0x0303)`**
+- **Cipher Suite**: **`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (0xc030)`** (*ECDHE* forward secrecy, *RSA-2048* cert, *AES-256-GCM* AEAD, *SHA-384*)
+- **Compression Method**: `null (0)`
+
+![Wireshark TLS Server Hello ESP32-S3](docs/Uji%20Wireshark/S4/s4_wireshark_tls_server_hello.png)
+
+---
+
 ## Tampilan Web Dashboard
 
 ![Web Dashboard Log Akses](docs/screenshots/dashboard_log_akses.png)

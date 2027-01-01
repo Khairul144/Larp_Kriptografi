@@ -50,8 +50,12 @@ Jaringan & arsitektur eksperimen:
   - **Subject Alternative Names (SAN)**: `192.168.137.1`, `192.168.18.9`, `127.0.0.1`, `localhost`
   - **SHA-256 Fingerprint (`server.crt`)**: `44:98:AA:EA:91:98:52:B5:D0:84:BC:BE:55:AD:55:26:29:D3:4A:22:B2:7C:96:31:8C:35:4A:B8:5C:63:6B:8B`
 - **Konfigurasi Broker (`mosquitto.conf`)**: [mosquitto.conf](file:///d:/UAS_Kriptografi/broker/mosquitto.conf) (`listener 1883` plaintext, `listener 8883` TLS dengan batas minimum `tls_version tlsv1.2`, `allow_anonymous true`, `require_certificate false`).
-- **Verifikasi Kemampuan TLS Broker (OpenSSL dari laptop)**: `Protocol: TLSv1.3`, `Ciphersuite: TLS_AES_256_GCM_SHA384`, `Verification: OK`.
-  - *Catatan kejujuran teknis*: Uji OpenSSL tersebut memverifikasi kapabilitas TLS pada sisi **broker** dari laptop, sedangkan **versi TLS & *cipher suite* spesifik sesi ESP32-S3 (`WiFiClientSecure` / mbedTLS)** tidak terdokumentasi di capture Wireshark `S3`/`S4` karena capture yang disimpan berupa *Follow TCP Stream* (bukan paket `Server Hello`).
+- **Verifikasi Sesi TLS Aktual ESP32-S3 (Wireshark `Server Hello` pada port `8883`)**:
+  - **Gambar 4.3b — Wireshark `Server Hello` Sesi ESP32-S3**: [s4_wireshark_tls_server_hello.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S4/s4_wireshark_tls_server_hello.png) *(versi asli tanpa kotak tanda: [s4_wireshark_tls_server_hello_raw.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S4/s4_wireshark_tls_server_hello_raw.png))*
+  - **Versi TLS Ternegosiasi (ESP32-S3 ↔ Broker)**: **`TLS 1.2 (0x0303)`**
+  - **Cipher Suite Ternegosiasi**: **`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (0xc030)`** (*ECDHE* key exchange, *RSA-2048* server auth, *AES-256-GCM* AEAD encryption, *SHA-384* PRF)
+  - **Compression Method**: `null (0)`
+- **Verifikasi Kapabilitas TLS Broker (OpenSSL dari laptop)**: mendukung hingga `TLSv1.3` (`TLS_AES_256_GCM_SHA384`), sedangkan klien mikrokontroler ESP32-S3 (`WiFiClientSecure` / mbedTLS) menegosiasikan **`TLS 1.2`** dengan *cipher suite* **`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`**.
 
 ---
 
@@ -104,6 +108,7 @@ Pengujian kuantitatif dijalankan melalui perintah **`batch 30`** pada ESP32-S3 (
   - Wireshark (*Follow TCP Stream*, aliran *ciphertext* biner tidak terbaca): [s3_wireshark_tcp_stream.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S3/s3_wireshark_tcp_stream.png)
   - Serial Monitor ESP32-S3: [s3_serial_monitor.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S3/s3_serial_monitor.png)
 - **S4 (`8883` TLS + HMAC-SHA256)**:
+  - Wireshark (*Server Hello* — `TLS 1.2 (0x0303)`, `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`): [s4_wireshark_tls_server_hello.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S4/s4_wireshark_tls_server_hello.png)
   - Wireshark (*Follow TCP Stream*, aliran *ciphertext* biner tidak terbaca): [s4_wireshark_tcp_stream.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S4/s4_wireshark_tcp_stream.png)
   - Serial Monitor ESP32-S3: [s4_serial_monitor.png](file:///d:/UAS_Kriptografi/docs/Uji%20Wireshark/S4/s4_serial_monitor.png)
 
