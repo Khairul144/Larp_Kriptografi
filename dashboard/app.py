@@ -35,11 +35,15 @@ DB_NAME = os.getenv("DB_NAME", "rfid_security_db")
 
 MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-HMAC_SECRET_HEX = os.getenv(
-    "HMAC_SECRET_KEY",
-    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-)
-HMAC_KEY_BYTES = bytes.fromhex(HMAC_SECRET_HEX)
+HMAC_SECRET_HEX = os.getenv("HMAC_SECRET_KEY", "").strip()
+if not HMAC_SECRET_HEX or len(HMAC_SECRET_HEX) != 64:
+    raise RuntimeError(
+        "HMAC_SECRET_KEY belum diatur di dashboard/.env (harus berupa 64 karakter hex / 256-bit)."
+    )
+try:
+    HMAC_KEY_BYTES = bytes.fromhex(HMAC_SECRET_HEX)
+except ValueError as exc:
+    raise RuntimeError("HMAC_SECRET_KEY di dashboard/.env bukan hex valid (64 karakter hex).") from exc
 REPLAY_WINDOW_SEC = int(os.getenv("REPLAY_WINDOW_SEC", "30"))
 
 VALID_SCENARIOS = {"S1", "S2", "S3", "S4"}

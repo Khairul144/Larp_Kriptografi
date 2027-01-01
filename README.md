@@ -1,14 +1,14 @@
-# ESP32-S3 RFID Security: Evaluasi TLS & HMAC-SHA256 pada MQTT
+# Analisis Keamanan Transmisi Data RFID: Evaluasi Kombinasi TLS dan HMAC-SHA256 pada Komunikasi MQTT Berbasis ESP32-S3
 
 ![ESP32-S3](https://img.shields.io/badge/Hardware-ESP32--S3--DevKitC--1-blue?style=flat-square)
 ![MQTT](https://img.shields.io/badge/Protocol-MQTT%20%2F%20MQTTS-orange?style=flat-square)
-![Security](https://img.shields.io/badge/Security-TLS%201.2%2F1.3%20%2B%20HMAC--SHA256-purple?style=flat-square)
+![Security](https://img.shields.io/badge/Security-Server--Only%20TLS%20%2B%20HMAC--SHA256-purple?style=flat-square)
 ![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20MySQL-green?style=flat-square)
 ![Wireshark](https://img.shields.io/badge/Analysis-Wireshark-1679A7?style=flat-square)
 
-Prototipe eksperimental, backend monitoring, simulasi serangan terkontrol, dan dataset pengukuran untuk penelitian keamanan transmisi data RFID berbasis **ESP32-S3-DevKitC-1** dengan judul:
+Prototipe eksperimental, *backend* monitoring, simulasi serangan terkontrol, dan dataset pengukuran untuk artikel ilmiah UAS Kriptografi Model B:
 
-> **Analisis Keamanan Transmisi Data RFID pada Sistem Akses IoT Berbasis ESP32-S3: Evaluasi Kombinasi TLS dan HMAC-SHA256 pada Komunikasi MQTT**
+> **Analisis Keamanan Transmisi Data RFID: Evaluasi Kombinasi TLS dan HMAC-SHA256 pada Komunikasi MQTT Berbasis ESP32-S3**
 
 ---
 
@@ -16,14 +16,14 @@ Prototipe eksperimental, backend monitoring, simulasi serangan terkontrol, dan d
 
 ```mermaid
 flowchart LR
-  CARD["Tag RFID 13.56 MHz\n(MIFARE Classic / ISO 14443-4)"] --> RC522["RFID-RC522\n(SPI GPIO 9-13)"]
+  CARD["3 Media RFID 13.56 MHz\n(MIFARE Classic 1K & SAK 0x28)"] --> RC522["RFID-RC522\n(SPI GPIO 9-13)"]
   RC522 --> ESP["ESP32-S3-DevKitC-1\nOLED I2C (GPIO 4-5) | Buzzer (GPIO 6)\nOnboard RGB (GPIO 48)"]
-  ESP -- "S1/S2: MQTT 1883 (Plaintext)\nS3/S4: MQTTS 8883 (TLS 1.2/1.3)" --> BROKER["Mosquitto Broker v2.1.4\n(Local Dual-Listener)"]
-  BROKER <--> API["FastAPI Verifier\n(HMAC-SHA256 + Anti-Replay)"]
-  API <--> DB["MySQL 8.0 (Laragon)\nrfid_security_db"]
-  API <--> DASH["Web Dashboard\n(Real-time + Export CSV)"]
-  ATTACK["tests/attack_tests.py\n(Spoofing / Tampering / Replay)"] -.-> BROKER
-  WS["Wireshark\n(Port 1883 & 8883)"] -.-> BROKER
+  ESP -- "S1/S2: MQTT 1883 (Plaintext)\nS3/S4: MQTTS 8883 (Server-Only TLS)" --> BROKER["Mosquitto Broker v2.1.4\n(192.168.137.1, allow_anonymous true)"]
+  BROKER <-- "MQTT Subscriber\n192.168.137.1:1883 (lokal)" --> API["FastAPI Verifier\n(HMAC-SHA256 + Anti-Replay)"]
+  API <--> DB["MySQL 8.0 (Laragon :3308)\nrfid_security_db"]
+  API <--> DASH["Web Dashboard\n(http://127.0.0.1:8000)"]
+  ATTACK["tests/attack_tests.py\n(Klien Anonim: Spoofing/Tampering/Replay)"] -.-> BROKER
+  WS["Wireshark\n(Adapter Hotspot 192.168.137.1)"] -.-> BROKER
 ```
 
 ---
@@ -41,30 +41,40 @@ flowchart LR
 
 ---
 
-## Matriks 4 Skenario & Hasil Benchmark Nyata (`n = 30` per Skenario)
+## Matriks 4 Skenario & Hasil Benchmark (`30` Pengiriman Otomatis `batch 30` per Skenario)
 
-Pengukuran dilakukan langsung pada **ESP32-S3 fisik (`esp32s3-01`)** melalui Mosquitto v2.1.4 → FastAPI → MySQL Laragon (`120` transaksi sah dengan UID `F5E4D605`).
+Pengukuran dilakukan langsung pada **ESP32-S3 fisik (`esp32s3-01`)** melalui perintah otomatis **`batch 30`** dengan UID tetap `F5E4D605` (`n = 30` per skenario, total `120` pengiriman sah; pembacaan fisik RC522 tidak ikut diukur pada benchmark ini dan diuji terpisah saat verifikasi fungsional serta capture Wireshark).
 
-| Skenario | Port | TLS | HMAC-SHA256 | Anti-Replay (`ts` + `nonce`) | Avg Payload (B) | Avg HMAC (µs) | Avg Heap RAM (B) |
+- **`Avg Payload (B)`**: ukuran muatan JSON lapisan aplikasi (`len(msg.payload)`), termasuk field telemetri `hmac_us` & `mem_used_bytes` (bukan total byte *on-the-wire* TCP/TLS).
+- **`Avg HMAC (µs)`**: waktu komputasi HMAC-SHA256 lokal pada ESP32-S3 (bukan latensi *handshake* TLS maupun *end-to-end RTT*).
+- **`Avg Baseline Heap RAM (B)`**: memori *heap* dasar terpakai (`ESP.getHeapSize() - ESP.getFreeHeap()`) sebelum serialisasi JSON & komputasi HMAC; menunjukkan kenaikan **`~+39,3 KB`** akibat sesi mbedTLS pada `S3`/`S4` (bukan beban puncak alokasi sementara HMAC).
+
+| Skenario | Port | TLS (*Server-Only*) | HMAC-SHA256 | Anti-Replay (`ts` + `nonce`) | Avg Payload JSON (B) | Avg HMAC Lokal (µs) | Avg Baseline Heap (B) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **S1** (Baseline) | `1883` | ❌ | ❌ | ❌ | `103.70` | `0.00` | `113,129.87` |
 | **S2** (HMAC Only) | `1883` | ❌ | ✅ | ✅ | `223.00` | `201.07` | `113,396.00` |
 | **S3** (TLS Only) | `8883` | ✅ | ❌ | ❌ | `104.00` | `0.00` | `152,476.00` |
 | **S4** (TLS + HMAC) | `8883` | ✅ | ✅ | ✅ | `223.70` | `199.97` | `152,484.00` |
 
-| Ukuran Payload MQTT | Waktu Komputasi HMAC-SHA256 | Penggunaan Heap RAM ESP32-S3 |
+> **Catatan perbedaan jumlah baris di phpMyAdmin / Dashboard (`n = 34`) vs Tabel & Grafik (`n = 30`):** View `v_scenario_summary` menampilkan seluruh baris termasuk 4 transaksi uji serangan per skenario (`esp32s3-attacker`, yang mengirim `mem_used_bytes` dummy `0`/`42000`), sedangkan grafik `tests/plot_results.py` dan tabel di atas memfilter murni `WHERE device_id = 'esp32s3-01'` (`n = 30`).
+
+| Ukuran Payload JSON | Waktu Komputasi HMAC-SHA256 | Baseline Heap RAM ESP32-S3 |
 | :---: | :---: | :---: |
 | ![Payload](docs/charts/payload_comparison.png) | ![HMAC Time](docs/charts/hmac_time_comparison.png) | ![Memory](docs/charts/memory_comparison.png) |
 
 ---
 
-## Hasil Uji Serangan Terkontrol (`tests/attack_tests.py`)
+## Model Ancaman & Hasil Uji Serangan Terkontrol (`tests/attack_tests.py`)
 
-| Skenario | Port | Spoofing | Tampering | Replay |
+Model ancaman yang dievaluasi:
+1. **Penyadap pasif (*passive eavesdropper*)**: memantau lalu lintas jaringan lokal lewat Wireshark untuk menguji kerahasiaan (*confidentiality*).
+2. **Klien MQTT anonim / tak sah (`tests/attack_tests.py`)**: terhubung ke broker anonim (`allow_anonymous true`, `require_certificate false`) pada port `1883` (`S1`/`S2`) maupun `8883` (`S3`/`S4`, memakai `ca.crt`) untuk mengirim **1× kasus** *Spoofing*, *Tampering*, dan *Replay* per skenario (`12` kasus total). Serangan MITM aktif *on-path* berada di luar ruang lingkup eksperimen.
+
+| Skenario | Port | Spoofing (1×) | Tampering (1×) | Replay (1×) |
 | :--- | :---: | :---: | :---: | :---: |
 | **S1** (Plaintext) | `1883` | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) |
 | **S2** (HMAC-SHA256) | `1883` | **`BLOCKED`** (`DENY`) | **`BLOCKED`** (`DENY`) | **`BLOCKED`** (`DENY`) |
-| **S3** (TLS Only) | `8883` | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) |
+| **S3** (Server-Only TLS) | `8883` | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) | `BYPASSED` (`ALLOW`) |
 | **S4** (TLS + HMAC) | `8883` | **`BLOCKED`** (`DENY`) | **`BLOCKED`** (`DENY`) | **`BLOCKED`** (`DENY`) |
 
 ---
@@ -75,7 +85,7 @@ Pengukuran dilakukan langsung pada **ESP32-S3 fisik (`esp32s3-01`)** melalui Mos
 | :--- | :---: | :---: | :---: |
 | Kartu RFID MIFARE Classic 1K (*Card*) | `F5E4D605` (4 B) | `MIFARE 1KB (SAK=0x08)` | **4/4 TERBUKA (RENTAN)** |
 | Keyfob RFID MIFARE Classic 1K (*Keyfob*) | `A949A004` (4 B) | `MIFARE 1KB (SAK=0x08)` | **4/4 TERBUKA (RENTAN)** |
-| Kartu *Smart Card* / E-Money (*ISO 14443-4*) | `D341D43B` (4 B) | `ISO 14443-4 (SAK=0x28)` | Tidak berlaku (bukan Crypto-1) |
+| Kartu *Smart Card* / E-Money | `D341D43B` (4 B) | `Unknown / SAK=0x28` | **Tidak diuji** *(skrip audit hanya menguji tipe MIFARE Classic murni)* |
 
 ---
 
@@ -84,8 +94,8 @@ Pengukuran dilakukan langsung pada **ESP32-S3 fisik (`esp32s3-01`)** melalui Mos
 | Layanan Keamanan | S1 | S2 | S3 | S4 |
 | :--- | :---: | :---: | :---: | :---: |
 | **Confidentiality** | ❌ | ❌ | ✅ | ✅ |
-| **Integrity** | ❌ | ✅ | ✅ *(kanal)* | ✅ *(end-to-end)* |
-| **Authentication** | ❌ | ✅ *(kunci)* | ✅ *(sertifikat)* | ✅ *(ganda)* |
+| **Integrity** | ❌ | ✅ *(aplikasi)* | ✅ *(kanal transport)* | ✅ *(kanal + aplikasi)* |
+| **Authentication** | ❌ | ✅ *(kunci HMAC)* | ⚠️ *(hanya server / server-only TLS)* | ✅ *(server TLS + kunci HMAC)* |
 | **Non-repudiation** | ❌ | ❌ | ❌ | ❌ *(shared symmetric key HMAC)* |
 
 ---
@@ -102,25 +112,27 @@ Pengukuran dilakukan langsung pada **ESP32-S3 fisik (`esp32s3-01`)** melalui Mos
 UAS_Kriptografi/
 ├── broker/
 │   ├── generate_certs.py      # Generator CA & Server TLS (RSA-2048) + ca_cert.h
-│   ├── mosquitto.conf         # Konfigurasi dual listener (1883 & 8883 TLS)
+│   ├── mosquitto.conf         # Dual listener (1883 plaintext & 8883 TLS, allow_anonymous true)
 │   └── start_broker.ps1       # Launcher Mosquitto broker lokal
 ├── dashboard/
-│   ├── .env.example           # Template koneksi MySQL & MQTT
+│   ├── .env.example           # Template koneksi MySQL, MQTT, & placeholder HMAC_SECRET_KEY
 │   ├── init_db.sql            # Skema MySQL (3 tabel + 1 view)
 │   ├── setup_db.py            # Inisialisasi database otomatis
-│   ├── app.py                 # Backend FastAPI + Paho MQTT + HMAC verifier
+│   ├── app.py                 # FastAPI MQTT subscriber + HMAC-SHA256 & anti-replay verifier
 │   └── static/index.html      # Web Dashboard real-time + Export CSV
 ├── firmware/
 │   ├── esp32s3_rfid_audit/    # Audit UID plaintext & default key MIFARE Classic
 │   └── esp32s3_rfid_security/ # Firmware utama S1–S4 (config.example.h disediakan)
 ├── tests/
-│   ├── attack_tests.py        # Simulasi Spoofing, Tampering, Replay (S1–S4)
+│   ├── attack_tests.py        # Simulasi klien anonim: Spoofing, Tampering, Replay (S1–S4)
 │   ├── manual_hmac_verify.py  # Verifikasi perhitungan manual HMAC-SHA256 (RFC 2104)
-│   └── plot_results.py        # Generator grafik matplotlib (300 DPI)
+│   └── plot_results.py        # Generator grafik matplotlib (300 DPI, filter esp32s3-01)
 └── docs/
-    ├── charts/                # 3 grafik perbandingan hasil benchmark
+    ├── charts/                # 3 grafik perbandingan hasil benchmark (n=30/skenario)
     ├── screenshots/           # Screenshot Dashboard, phpMyAdmin, & audit RC522
-    ├── Uji Wireshark/         # Capture paket S1–S4 (1883 plaintext & 8883 TLS)
+    ├── Uji Wireshark/         # S1–S4: s*_wireshark_tcp_stream.png & s*_serial_monitor.png
+    ├── hardware_*.jpg         # Foto fisik rangkaian (standby, verified, denied)
+    ├── server_crt_openssl.png # Bukti verifikasi sertifikat X.509 RSA-2048
     ├── wiring_diagram.png     # Skema rangkaian perangkat keras
     ├── WIRESHARK_GUIDE.md     # Panduan capture Wireshark
     ├── OUTLINE_MODEL_B.md     # Kerangka laporan & checklist rubrik
@@ -140,8 +152,8 @@ UAS_Kriptografi/
    python broker/generate_certs.py --ip 192.168.137.1
    ```
    Salin `broker/certs/ca_cert.h` ke `firmware/esp32s3_rfid_security/ca_cert.h`.
-3. **Konfigurasi database & jalankan backend**
-   - Salin `dashboard/.env.example` → `dashboard/.env` (sesuaikan `DB_PORT`, `DB_USER`, `DB_PASSWORD`, dan `HMAC_SECRET_KEY`).
+3. **Konfigurasi `.env` & jalankan backend**
+   - Salin `dashboard/.env.example` → `dashboard/.env`, lalu isi `HMAC_SECRET_KEY` dengan kunci laboratorium 64 karakter hex (256-bit) dan sesuaikan koneksi MySQL (`DB_PORT`, `DB_USER`, `DB_PASSWORD`).
    - Pastikan MySQL (Laragon/XAMPP) aktif, lalu jalankan:
      ```bash
      python dashboard/setup_db.py
